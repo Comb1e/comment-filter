@@ -4,11 +4,12 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from comment_filter.app.desk import Desk
 from comment_filter.app.pages import render_home
 from comment_filter.domain.policy import Policy
+from comment_filter.store.db import Store, store_path
 
 
 def create_app(desk: Desk | None = None) -> FastAPI:
     app = FastAPI()
-    app.state.desk = desk or Desk()
+    app.state.desk = desk if desk is not None else Desk(store=Store(store_path()))
 
     @app.get("/", response_class=HTMLResponse)
     def home():

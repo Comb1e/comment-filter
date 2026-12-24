@@ -1,7 +1,9 @@
 # 代码结构
 
-- `config/default.toml`：置信度阈值、轮询间隔、黑名单剩余下限。
+- `config/default.toml`：置信度阈值、轮询间隔、黑名单剩余下限、SQLite 路径。
 - `src/comment_filter/domain/`：能力枚举、词表差量、评论状态机。
 - `src/comment_filter/router.py`：按站点能力绑定同步模块或本地模块。
 - `src/comment_filter/sites/catalog.py`：四个站点目前声明的能力。登录核对前，抖音、小红书、TikTok 的屏蔽词按可同步，B站按本地删评。
+- `src/comment_filter/sites/adapter.py`：站点协议。没有命中列表时返回 unsupported，调用方不能把它当成空名单。
+- `src/comment_filter/store/db.py`：SQLite。保存评论队列、审计、预演开关。词表不进数据库。
 - `src/comment_filter/app/`：本地预演页。警告和待确认都要人点了才进入执行；预演开着时不调用站点动作。

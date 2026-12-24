@@ -1,0 +1,172 @@
+from pathlib import Path
+import sqlite3
+import threading
+import tomllib
+
+
+def store_path(config: Path | None = None) -> Path:
+    path = config or Path("config/default.toml")
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    return Path(data["store"]["path"])
+
+
+class Store:
+    def __init__(self, path: str | Path) -> None:
+        self.path = path
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self.conn = sqlite3.connect(path, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self._migrate()
+
+    def close(self) -> None:
+        with self._lock:
+            self.conn.close()
+
+    def save_preview(self, site: str, enabled: bool) -> None:
+        self._write(
+            """
+            INSERT INTO site_settings (site, preview) VALUES (?, ?)
+            ON CONFLICT(site) DO UPDATE SET preview = excluded.preview
+            """,
+            (site, int(enabled)),
+        )
+
+    def load_preview(self) -> dict[str, bool]:
+        rows = self._read("SELECT site, preview FROM site_settings")
+        return {row["site"]: bool(row["preview"]) for row in rows}
+
+    def save_comment(
+        self,
+        item_id: str,
+        site: str,
+        stage: str,
+        text: str,
+        category: str,
+        confidence: float,
+        reason: str,
+        work_title: str,
+    ) -> None:
+        self._write(
+            """
+            INSERT INTO comments (
+                id, site, stage, text, category, confidence, reason, work_title
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                site = excluded.site,
+                stage = excluded.stage,
+                text = excluded.text,
+                category = excluded.category,
+                confidence = excluded.confidence,
+                reason = excluded.reason,
+                work_title = excluded.work_title
+            """,
+            (item_id, site, stage, text, category, confidence, reason, work_title),
+        )
+
+    def remove_comment(self, item_id: str) -> None:
+        self._write("DELETE FROM comments WHERE id = ?", (item_id,))
+
+    def load_comments(self) -> list[sqlite3.Row]:
+        return self._read(
+            """
+            SELECT id, site, stage, text, category, confidence, reason, work_title
+            FROM comments ORDER BY rowid
+            """
+        )
+
+    def save_action(
+        self,
+        item_id: str,
+        site: str,
+        text: str,
+        stage: str,
+        delete: bool,
+        block: bool,
+        preview: bool,
+        reason: str,
+    ) -> None:
+        self._write(
+            """
+            INSERT INTO actions (
+                item_id, site, text, stage, delete_comment, block_user, preview, reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (item_id, site, text, stage, int(delete), int(block), int(preview), reason),
+        )
+
+    def load_actions(self) -> list[sqlite3.Row]:
+        return self._read(
+            """
+            SELECT item_id, site, text, stage, delete_comment, block_user, preview, reason
+            FROM actions ORDER BY id
+            """
+        )
+
+    def load_sync(self) -> dict[str, dict[str, bool]]:
+        found: dict[str, dict[str, bool]] = {}
+        rows = self._read("SELECT site, capability, ok FROM sync_state")
+        for row in rows:
+            found.setdefault(row["site"], {})[row["capability"]] = bool(row["ok"])
+        return found
+
+    def _write(self, sql: str, params: tuple = ()) -> None:
+        with self._lock:
+            self.conn.execute(sql, params)
+            self.conn.commit()
+
+    def _read(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
+        with self._lock:
+            return list(self.conn.execute(sql, params))
+
+    def _migrate(self) -> None:
+        script = """
+            CREATE TABLE IF NOT EXISTS comments (
+                id TEXT PRIMARY KEY,
+                site TEXT NOT NULL,
+                stage TEXT NOT NULL,
+                text TEXT NOT NULL,
+                category TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                reason TEXT NOT NULL,
+                work_title TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS actions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_id TEXT NOT NULL,
+                site TEXT NOT NULL,
+                text TEXT NOT NULL,
+                stage TEXT NOT NULL,
+                delete_comment INTEGER NOT NULL,
+                block_user INTEGER NOT NULL,
+                hide_comment INTEGER NOT NULL DEFAULT 0,
+                preview INTEGER NOT NULL,
+                reason TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sync_state (
+                site TEXT NOT NULL,
+                capability TEXT NOT NULL,
+                ok INTEGER NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (site, capability)
+            );
+            CREATE TABLE IF NOT EXISTS llm_cache (
+                norm_text TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                reason TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS login_status (
+                site TEXT PRIMARY KEY,
+                logged_in INTEGER NOT NULL,
+                checked_at TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS site_settings (
+                site TEXT PRIMARY KEY,
+                preview INTEGER NOT NULL
+            );
+            """
+        with self._lock:
+            self.conn.executescript(script)

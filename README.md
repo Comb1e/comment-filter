@@ -29,6 +29,8 @@ py -3.12 -m venv .venv
 
 当前还没有登录创作者中心，也还没有真正调用 B站或抖音。阈值在 `config/default.toml`：0.9 自动执行，0.6 起进入待确认。
 
+队列、预演开关和审计写在 `data/comment-filter.db`。这个目录不进仓库。重启后，待确认、警告和预演开关还在。词表仍以 `config/policy.toml` 为准。
+
 ## 代码结构
 
 见 [AGENTS.md](AGENTS.md)。
