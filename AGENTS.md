@@ -13,5 +13,6 @@
 - `src/comment_filter/llm/`：OpenAI 兼容接口。密钥在 `config/secrets.toml`。规范化文本命中 `llm_cache` 后不再请求。
 - `src/comment_filter/poll.py`：只轮询已登录站点。B站实轮在词表之后走规则和模型。风控后停止本轮并拉长间隔。
 - `src/comment_filter/sites/keywords.py`：屏蔽词差量。同步站没有命中列表时不能据此拉黑。同步失败不改为本地删评。
+- `src/comment_filter/sites/enforce.py`：TikTok 删评失败则隐藏并写入审计。过滤评论只拉黑。开关同步失败互不影响。账号没有的 Filter all 记为未绑定。
 - `src/comment_filter/store/db.py`：SQLite。保存评论队列、审计、预演开关。词表不进数据库。
 - `src/comment_filter/app/`：本地预演页。警告和待确认都要人点了才进入执行；预演开着时不调用站点动作。

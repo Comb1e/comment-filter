@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from comment_filter.domain.capabilities import Capability
+from comment_filter.domain.capabilities import Capability, Support
 from comment_filter.domain.disposition import Stage, resolve_review
 from comment_filter.domain.policy import Category, Policy
 from comment_filter.router import Binding, ModuleKind, bindings_for
@@ -50,6 +50,7 @@ class ActionLog:
     block: bool
     preview: bool
     reason: str
+    hide: bool = False
 
 
 class NotLoggedIn(Exception):
@@ -72,6 +73,7 @@ class Desk:
     held_note: dict[str, str] = field(default_factory=lambda: {site: "" for site in SITES})
     llm_configured: bool = False
     llm_base_url: str = ""
+    absent: dict[str, set[Capability]] = field(default_factory=lambda: {site: set() for site in SITES})
     store: Store | None = None
 
     def __post_init__(self) -> None:
@@ -83,7 +85,10 @@ class Desk:
         self._db().close()
 
     def bindings(self, site: str) -> tuple[Binding, ...]:
-        return bindings_for(SITES[site], self.sync_ok[site])
+        capabilities = dict(SITES[site])
+        for capability in self.absent[site]:
+            capabilities[capability] = Support.ABSENT
+        return bindings_for(capabilities, self.sync_ok[site])
 
     def add_item(self, item: QueueItem) -> QueueItem:
         self._db().save_comment(
@@ -115,8 +120,14 @@ class Desk:
             self.sync_ok[site].pop(capability, None)
         else:
             self.sync_ok[site][capability] = False
-        self.held_note[site] = detail
+        if capability == Capability.KEYWORD_FILTER:
+            self.held_note[site] = detail
         self._db().save_sync(site, capability.value, ok, detail)
+
+    def mark_absent(self, site: str, capability: Capability) -> None:
+        self.absent[site].add(capability)
+        self.sync_ok[site].pop(capability, None)
+        self._db().save_gap(site, capability.value)
 
     def set_site_flag(self, site: str, *, risk: bool | None = None, block_note: str | None = None) -> None:
         if risk is not None:
@@ -141,6 +152,7 @@ class Desk:
         delete: bool,
         block: bool,
         reason: str,
+        hide: bool = False,
     ) -> ActionLog:
         entry = ActionLog(
             item_id=item_id,
@@ -151,6 +163,7 @@ class Desk:
             block=block,
             preview=self.preview[site],
             reason=reason,
+            hide=hide,
         )
         self.logs.append(entry)
         self._db().save_action(
@@ -162,11 +175,14 @@ class Desk:
             entry.block,
             entry.preview,
             entry.reason,
+            entry.hide,
         )
         self.mark_seen(site, item_id)
         if not entry.preview:
             if delete:
                 self.actions.append(("delete", site, item_id))
+            if hide:
+                self.actions.append(("hide", site, item_id))
             if block:
                 self.actions.append(("block", site, item_id))
         return entry
@@ -221,6 +237,7 @@ class Desk:
             entry.block,
             entry.preview,
             entry.reason,
+            entry.hide,
         )
         return entry
 
@@ -256,6 +273,7 @@ class Desk:
                 block=bool(row["block_user"]),
                 preview=bool(row["preview"]),
                 reason=row["reason"],
+                hide=bool(row["hide_comment"]),
             )
             for row in database.load_actions()
         ]
@@ -265,6 +283,8 @@ class Desk:
                 continue
             if entry.delete:
                 self.actions.append(("delete", entry.site, entry.item_id))
+            if entry.hide:
+                self.actions.append(("hide", entry.site, entry.item_id))
             if entry.block:
                 self.actions.append(("block", entry.site, entry.item_id))
         for site, name, ok, detail in database.load_sync():
@@ -272,8 +292,11 @@ class Desk:
                 continue
             if not ok:
                 self.sync_ok[site][Capability(name)] = False
-            if detail:
+            if detail and name == Capability.KEYWORD_FILTER.value:
                 self.held_note[site] = detail
+        for site, name in database.load_gaps():
+            if site in self.absent:
+                self.absent[site].add(Capability(name))
         for site, logged_in in database.load_login().items():
             if site in self.logged_in:
                 self.logged_in[site] = logged_in
@@ -295,6 +318,12 @@ def binding_label(binding: Binding) -> str | None:
         return "屏蔽词：本地删评"
     if binding.module == ModuleKind.STALE_HOLD and binding.capability == Capability.KEYWORD_FILTER:
         return "屏蔽词：同步暂停"
+    if binding.module == ModuleKind.STALE_HOLD and binding.capability == Capability.CARE_MODE:
+        return "Care Mode：同步暂停"
+    if binding.module == ModuleKind.STALE_HOLD and binding.capability == Capability.SPAM_TOGGLE:
+        return "垃圾评论过滤：同步暂停"
+    if binding.module == ModuleKind.STALE_HOLD and binding.capability == Capability.HOLD_ALL:
+        return "全部过滤：同步暂停"
     if binding.module == ModuleKind.DELETE:
         return "删评：站点动作"
     if binding.module == ModuleKind.BLOCK:

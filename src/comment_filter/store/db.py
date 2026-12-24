@@ -87,20 +87,21 @@ class Store:
         block: bool,
         preview: bool,
         reason: str,
+        hide: bool = False,
     ) -> None:
         self._write(
             """
             INSERT INTO actions (
-                item_id, site, text, stage, delete_comment, block_user, preview, reason
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                item_id, site, text, stage, delete_comment, block_user, hide_comment, preview, reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (item_id, site, text, stage, int(delete), int(block), int(preview), reason),
+            (item_id, site, text, stage, int(delete), int(block), int(hide), int(preview), reason),
         )
 
     def load_actions(self) -> list[sqlite3.Row]:
         return self._read(
             """
-            SELECT item_id, site, text, stage, delete_comment, block_user, preview, reason
+            SELECT item_id, site, text, stage, delete_comment, block_user, hide_comment, preview, reason
             FROM actions ORDER BY id
             """
         )
@@ -154,6 +155,16 @@ class Store:
             """,
             (site, capability, int(ok), detail),
         )
+
+    def save_gap(self, site: str, capability: str) -> None:
+        self._write(
+            "INSERT OR IGNORE INTO capability_gap (site, capability) VALUES (?, ?)",
+            (site, capability),
+        )
+
+    def load_gaps(self) -> list[tuple[str, str]]:
+        rows = self._read("SELECT site, capability FROM capability_gap")
+        return [(row["site"], row["capability"]) for row in rows]
 
     def load_sync(self) -> list[tuple[str, str, bool, str]]:
         rows = self._read("SELECT site, capability, ok, detail FROM sync_state")
@@ -243,6 +254,11 @@ class Store:
                 site TEXT NOT NULL,
                 remote_id TEXT NOT NULL,
                 PRIMARY KEY (site, remote_id)
+            );
+            CREATE TABLE IF NOT EXISTS capability_gap (
+                site TEXT NOT NULL,
+                capability TEXT NOT NULL,
+                PRIMARY KEY (site, capability)
             );
             """
         with self._lock:
