@@ -5,6 +5,7 @@ from comment_filter.domain.capabilities import Capability
 from comment_filter.domain.disposition import Stage, resolve_review
 from comment_filter.domain.policy import Category, Policy
 from comment_filter.router import Binding, ModuleKind, bindings_for
+from comment_filter.store.db import Store
 from comment_filter.sites.catalog import (
     BILIBILI_CAPABILITIES,
     DOUYIN_CAPABILITIES,
@@ -61,16 +62,36 @@ class Desk:
     logs: list[ActionLog] = field(default_factory=list)
     actions: list[tuple[str, str, str]] = field(default_factory=list)
     policy: Policy = field(default_factory=Policy)
+    store: Store | None = None
+
+    def __post_init__(self) -> None:
+        if self.store is None:
+            self.store = Store(":memory:")
+        self._load()
+
+    def close(self) -> None:
+        self._db().close()
 
     def bindings(self, site: str) -> tuple[Binding, ...]:
         return bindings_for(SITES[site], self.sync_ok[site])
 
     def add_item(self, item: QueueItem) -> QueueItem:
+        self._db().save_comment(
+            item.id,
+            item.site,
+            item.stage.value,
+            item.text,
+            item.category.value,
+            item.confidence,
+            item.reason,
+            item.work_title,
+        )
         self.items[item.id] = item
         return item
 
     def set_preview(self, site: str, enabled: bool) -> None:
         self.preview[site] = enabled
+        self._db().save_preview(site, enabled)
 
     def dismiss(self, item_id: str) -> ActionLog:
         item = self._waiting(item_id)
@@ -108,7 +129,66 @@ class Desk:
         )
         del self.items[item.id]
         self.logs.append(entry)
+        database = self._db()
+        database.remove_comment(item.id)
+        database.save_action(
+            entry.item_id,
+            entry.site,
+            entry.text,
+            entry.stage.value,
+            entry.delete,
+            entry.block,
+            entry.preview,
+            entry.reason,
+        )
         return entry
+
+    def _db(self) -> Store:
+        assert self.store is not None
+        return self.store
+
+    def _load(self) -> None:
+        database = self._db()
+        for site, enabled in database.load_preview().items():
+            if site in self.preview:
+                self.preview[site] = enabled
+        self.items = {}
+        for row in database.load_comments():
+            item = QueueItem(
+                id=row["id"],
+                site=row["site"],
+                stage=Stage(row["stage"]),
+                text=row["text"],
+                category=Category(row["category"]),
+                confidence=float(row["confidence"]),
+                reason=row["reason"],
+                work_title=row["work_title"],
+            )
+            self.items[item.id] = item
+        self.logs = [
+            ActionLog(
+                item_id=row["item_id"],
+                site=row["site"],
+                text=row["text"],
+                stage=Stage(row["stage"]),
+                delete=bool(row["delete_comment"]),
+                block=bool(row["block_user"]),
+                preview=bool(row["preview"]),
+                reason=row["reason"],
+            )
+            for row in database.load_actions()
+        ]
+        self.actions = []
+        for entry in self.logs:
+            if entry.preview:
+                continue
+            if entry.delete:
+                self.actions.append(("delete", entry.site, entry.item_id))
+            if entry.block:
+                self.actions.append(("block", entry.site, entry.item_id))
+        for site, caps in database.load_sync().items():
+            if site in self.sync_ok:
+                self.sync_ok[site] = {Capability(name): ok for name, ok in caps.items()}
 
 
 def new_item(**kwargs) -> QueueItem:
