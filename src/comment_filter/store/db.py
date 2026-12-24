@@ -144,12 +144,20 @@ class Store:
         rows = self._read("SELECT site, logged_in FROM login_status")
         return {row["site"]: bool(row["logged_in"]) for row in rows}
 
-    def load_sync(self) -> dict[str, dict[str, bool]]:
-        found: dict[str, dict[str, bool]] = {}
-        rows = self._read("SELECT site, capability, ok FROM sync_state")
-        for row in rows:
-            found.setdefault(row["site"], {})[row["capability"]] = bool(row["ok"])
-        return found
+    def save_sync(self, site: str, capability: str, ok: bool, detail: str) -> None:
+        self._write(
+            """
+            INSERT INTO sync_state (site, capability, ok, detail) VALUES (?, ?, ?, ?)
+            ON CONFLICT(site, capability) DO UPDATE SET
+                ok = excluded.ok,
+                detail = excluded.detail
+            """,
+            (site, capability, int(ok), detail),
+        )
+
+    def load_sync(self) -> list[tuple[str, str, bool, str]]:
+        rows = self._read("SELECT site, capability, ok, detail FROM sync_state")
+        return [(row["site"], row["capability"], bool(row["ok"]), row["detail"] or "") for row in rows]
 
     def _write(self, sql: str, params: tuple = ()) -> None:
         with self._lock:

@@ -81,6 +81,8 @@ def _site_row(desk: Desk, site: str) -> str:
         flags += '<p class="risk">风控</p>'
     if desk.block_note[site]:
         flags += f'<p class="risk">{escape(desk.block_note[site])}</p>'
+    if desk.held_note[site]:
+        flags += f'<p class="muted">{escape(desk.held_note[site])}</p>'
     return f"""<article>
 <h2>{escape(SITE_NAMES[site])}</h2>
 <p>{status}</p>
