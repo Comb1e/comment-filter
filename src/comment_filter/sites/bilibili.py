@@ -23,6 +23,16 @@ class RiskControl(Exception):
         self.message = message
 
 
+def _remote(aid: str, title: str, reply: dict, parent_text: str) -> RemoteComment:
+    return RemoteComment(
+        remote_id=f"{aid}:{reply['rpid']}",
+        author_id=str(reply["mid"]),
+        text=str(reply["content"]["message"]),
+        work_title=title,
+        parent_text=parent_text,
+    )
+
+
 def payload_risk(payload: dict) -> bool:
     message = str(payload.get("message", ""))
     return payload.get("code") in RISK_CODES or "风控" in message or "频繁" in message
@@ -61,14 +71,10 @@ class BilibiliAdapter:
                 params={"type": "1", "oid": aid, "sort": "0", "pn": "1", "ps": "20"},
             )
             for reply in page.get("data", {}).get("replies") or []:
-                found.append(
-                    RemoteComment(
-                        remote_id=f"{aid}:{reply['rpid']}",
-                        author_id=str(reply["mid"]),
-                        text=reply["content"]["message"],
-                        work_title=title,
-                    )
-                )
+                found.append(_remote(aid, title, reply, ""))
+                parent = str(reply["content"]["message"])
+                for child in reply.get("replies") or []:
+                    found.append(_remote(aid, title, child, parent))
         return CommentPage(comments=tuple(found))
 
     def fetch_held_comments(self, cursor: str | None) -> CommentPage:

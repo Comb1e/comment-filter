@@ -70,6 +70,8 @@ class Desk:
     risk: dict[str, bool] = field(default_factory=lambda: {site: False for site in SITES})
     block_note: dict[str, str] = field(default_factory=lambda: {site: "" for site in SITES})
     held_note: dict[str, str] = field(default_factory=lambda: {site: "" for site in SITES})
+    llm_configured: bool = False
+    llm_base_url: str = ""
     store: Store | None = None
 
     def __post_init__(self) -> None:

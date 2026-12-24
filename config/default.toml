@@ -10,6 +10,12 @@ min_interval_seconds = 30
 blacklist_stop_remaining = 20
 blacklist_cap = 1000
 
+[rules]
+homophones = ["薇信", "威信"]
+
+[llm]
+timeout_seconds = 30
+
 [store]
 path = "data/comment-filter.db"
 

@@ -9,7 +9,9 @@
 - `src/comment_filter/sites/browser.py`：按站点打开持久浏览器目录。只读取页面，不点击删评或拉黑。
 - `src/comment_filter/sites/guard.py`：未登录时不调用删评和拉黑。
 - `src/comment_filter/sites/bilibili.py`：读稿件评论、删评、拉黑。屏蔽词仍是本地删评。没有命中列表。
-- `src/comment_filter/poll.py`：只轮询已登录站点。风控后停止本轮并拉长间隔。
+- `src/comment_filter/domain/rules.py`：链接、手机号、谐音。命中只送去模型，不直接拉黑。
+- `src/comment_filter/llm/`：OpenAI 兼容接口。密钥在 `config/secrets.toml`。规范化文本命中 `llm_cache` 后不再请求。
+- `src/comment_filter/poll.py`：只轮询已登录站点。B站实轮在词表之后走规则和模型。风控后停止本轮并拉长间隔。
 - `src/comment_filter/sites/keywords.py`：屏蔽词差量。同步站没有命中列表时不能据此拉黑。同步失败不改为本地删评。
 - `src/comment_filter/store/db.py`：SQLite。保存评论队列、审计、预演开关。词表不进数据库。
 - `src/comment_filter/app/`：本地预演页。警告和待确认都要人点了才进入执行；预演开着时不调用站点动作。

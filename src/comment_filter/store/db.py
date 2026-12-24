@@ -159,6 +159,28 @@ class Store:
         rows = self._read("SELECT site, capability, ok, detail FROM sync_state")
         return [(row["site"], row["capability"], bool(row["ok"]), row["detail"] or "") for row in rows]
 
+    def get_llm_cache(self, norm_text: str) -> tuple[str, float, str] | None:
+        rows = self._read(
+            "SELECT category, confidence, reason FROM llm_cache WHERE norm_text = ?",
+            (norm_text,),
+        )
+        if not rows:
+            return None
+        row = rows[0]
+        return row["category"], float(row["confidence"]), row["reason"]
+
+    def put_llm_cache(self, norm_text: str, category: str, confidence: float, reason: str) -> None:
+        self._write(
+            """
+            INSERT INTO llm_cache (norm_text, category, confidence, reason) VALUES (?, ?, ?, ?)
+            ON CONFLICT(norm_text) DO UPDATE SET
+                category = excluded.category,
+                confidence = excluded.confidence,
+                reason = excluded.reason
+            """,
+            (norm_text, category, confidence, reason),
+        )
+
     def _write(self, sql: str, params: tuple = ()) -> None:
         with self._lock:
             self.conn.execute(sql, params)

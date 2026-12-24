@@ -4,6 +4,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from comment_filter.app.desk import Desk, NotLoggedIn
 from comment_filter.app.pages import render_home
 from comment_filter.domain.policy import Policy
+from comment_filter.llm.client import LlmSettings, load_llm_settings
 from comment_filter.poll import live_poll
 from comment_filter.sites.browser import PlaywrightOpener, confirm_login
 from comment_filter.sites.login import LoginSettings, load_login_settings
@@ -15,9 +16,14 @@ def create_app(
     opener=None,
     settings: LoginSettings | None = None,
     poller=None,
+    llm_settings: LlmSettings | None = None,
 ) -> FastAPI:
     app = FastAPI()
     app.state.desk = desk if desk is not None else Desk(store=Store(store_path()))
+    llm = llm_settings if llm_settings is not None else load_llm_settings()
+    app.state.llm = llm
+    app.state.desk.llm_configured = llm.configured
+    app.state.desk.llm_base_url = llm.base_url.strip()
     app.state.login_settings = settings or load_login_settings()
     app.state.opener = opener or PlaywrightOpener(
         app.state.login_settings.wait_seconds,
