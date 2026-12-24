@@ -11,3 +11,40 @@ blacklist_stop_remaining = 20
 
 [store]
 path = "data/comment-filter.db"
+
+[login]
+wait_seconds = 120
+profile_root = "profiles"
+headless = false
+
+[login.sites.bilibili]
+start_url = "https://member.bilibili.com/platform/home"
+host = "member.bilibili.com"
+marker = "稿件管理"
+logged_out_url_part = "passport.bilibili.com"
+locale = "zh-CN"
+blocked_text = []
+
+[login.sites.douyin]
+start_url = "https://creator.douyin.com/"
+host = "creator.douyin.com"
+marker = "内容管理"
+logged_out_url_part = ""
+locale = "zh-CN"
+blocked_text = ["扫码登录", "验证码登录"]
+
+[login.sites.xiaohongshu]
+start_url = "https://creator.xiaohongshu.com/"
+host = "creator.xiaohongshu.com"
+marker = "发布笔记"
+logged_out_url_part = "/login"
+locale = "zh-CN"
+blocked_text = []
+
+[login.sites.tiktok]
+start_url = "https://www.tiktok.com/tiktokstudio"
+host = "www.tiktok.com"
+marker = "Analytics"
+logged_out_url_part = "/login"
+locale = "en-US"
+blocked_text = []

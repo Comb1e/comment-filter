@@ -1,15 +1,26 @@
 from fastapi import FastAPI, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from comment_filter.app.desk import Desk
+from comment_filter.app.desk import Desk, NotLoggedIn
 from comment_filter.app.pages import render_home
 from comment_filter.domain.policy import Policy
+from comment_filter.sites.browser import PlaywrightOpener, confirm_login
+from comment_filter.sites.login import LoginSettings, load_login_settings
 from comment_filter.store.db import Store, store_path
 
 
-def create_app(desk: Desk | None = None) -> FastAPI:
+def create_app(
+    desk: Desk | None = None,
+    opener=None,
+    settings: LoginSettings | None = None,
+) -> FastAPI:
     app = FastAPI()
     app.state.desk = desk if desk is not None else Desk(store=Store(store_path()))
+    app.state.login_settings = settings or load_login_settings()
+    app.state.opener = opener or PlaywrightOpener(
+        app.state.login_settings.wait_seconds,
+        app.state.login_settings.headless,
+    )
 
     @app.get("/", response_class=HTMLResponse)
     def home():
@@ -21,6 +32,15 @@ def create_app(desk: Desk | None = None) -> FastAPI:
         if site not in desk_state.preview:
             raise HTTPException(status_code=404)
         desk_state.set_preview(site, preview == "1")
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/sites/{site}/login")
+    def login(site: str):
+        desk_state = _desk(app)
+        if site not in desk_state.preview:
+            raise HTTPException(status_code=404)
+        logged_in, detail = confirm_login(site, app.state.opener, app.state.login_settings)
+        desk_state.set_login(site, logged_in, detail)
         return RedirectResponse("/", status_code=303)
 
     @app.post("/items/{item_id}/dismiss")
@@ -59,6 +79,8 @@ def _change(app: FastAPI, item_id: str, choice: str) -> None:
             desk_state.act(item_id)
     except KeyError:
         raise HTTPException(status_code=404) from None
+    except NotLoggedIn:
+        raise HTTPException(status_code=409) from None
 
 
 def _lines(text: str) -> tuple[str, ...]:

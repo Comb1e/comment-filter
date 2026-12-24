@@ -87,6 +87,7 @@ def test_clearing_preview_is_what_allows_a_live_act():
 
 def test_live_act_deletes_and_blocks_once():
     desk = _desk()
+    desk.set_login("douyin", True, "已登录")
     desk.set_preview("douyin", False)
     client = TestClient(create_app(desk))
     client.post("/items/maybe/act", follow_redirects=False)
