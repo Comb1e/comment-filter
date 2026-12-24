@@ -69,6 +69,7 @@ class Desk:
     logged_in: dict[str, bool] = field(default_factory=lambda: {site: False for site in SITES})
     risk: dict[str, bool] = field(default_factory=lambda: {site: False for site in SITES})
     block_note: dict[str, str] = field(default_factory=lambda: {site: "" for site in SITES})
+    held_note: dict[str, str] = field(default_factory=lambda: {site: "" for site in SITES})
     store: Store | None = None
 
     def __post_init__(self) -> None:
@@ -106,6 +107,14 @@ class Desk:
 
     def sites_for_poll(self) -> tuple[str, ...]:
         return tuple(site for site in SITES if self.logged_in[site])
+
+    def set_sync(self, site: str, capability: Capability, ok: bool, detail: str = "") -> None:
+        if ok:
+            self.sync_ok[site].pop(capability, None)
+        else:
+            self.sync_ok[site][capability] = False
+        self.held_note[site] = detail
+        self._db().save_sync(site, capability.value, ok, detail)
 
     def set_site_flag(self, site: str, *, risk: bool | None = None, block_note: str | None = None) -> None:
         if risk is not None:
@@ -256,9 +265,13 @@ class Desk:
                 self.actions.append(("delete", entry.site, entry.item_id))
             if entry.block:
                 self.actions.append(("block", entry.site, entry.item_id))
-        for site, caps in database.load_sync().items():
-            if site in self.sync_ok:
-                self.sync_ok[site] = {Capability(name): ok for name, ok in caps.items()}
+        for site, name, ok, detail in database.load_sync():
+            if site not in self.sync_ok:
+                continue
+            if not ok:
+                self.sync_ok[site][Capability(name)] = False
+            if detail:
+                self.held_note[site] = detail
         for site, logged_in in database.load_login().items():
             if site in self.logged_in:
                 self.logged_in[site] = logged_in
