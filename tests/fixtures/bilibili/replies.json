@@ -1,0 +1,10 @@
+{
+  "code": 0,
+  "data": {
+    "replies": [
+      {"rpid": 501, "mid": 2, "content": {"message": "加微信看主页"}},
+      {"rpid": 502, "mid": 1, "content": {"message": "加微信"}},
+      {"rpid": 504, "mid": 4, "content": {"message": "你好"}}
+    ]
+  }
+}

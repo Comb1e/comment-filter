@@ -118,6 +118,28 @@ class Store:
             (site, int(logged_in), checked_at, detail),
         )
 
+    def save_flags(self, site: str, risk: bool, block_note: str) -> None:
+        self._write(
+            """
+            INSERT INTO site_settings (site, preview, risk, block_note) VALUES (?, 1, ?, ?)
+            ON CONFLICT(site) DO UPDATE SET
+                risk = excluded.risk,
+                block_note = excluded.block_note
+            """,
+            (site, int(risk), block_note),
+        )
+
+    def load_flags(self) -> dict[str, tuple[bool, str]]:
+        rows = self._read("SELECT site, risk, block_note FROM site_settings")
+        return {row["site"]: (bool(row["risk"]), row["block_note"] or "") for row in rows}
+
+    def mark_seen(self, site: str, remote_id: str) -> None:
+        self._write("INSERT OR IGNORE INTO seen (site, remote_id) VALUES (?, ?)", (site, remote_id))
+
+    def has_seen(self, site: str, remote_id: str) -> bool:
+        rows = self._read("SELECT 1 FROM seen WHERE site = ? AND remote_id = ?", (site, remote_id))
+        return bool(rows)
+
     def load_login(self) -> dict[str, bool]:
         rows = self._read("SELECT site, logged_in FROM login_status")
         return {row["site"]: bool(row["logged_in"]) for row in rows}
@@ -183,8 +205,21 @@ class Store:
             );
             CREATE TABLE IF NOT EXISTS site_settings (
                 site TEXT PRIMARY KEY,
-                preview INTEGER NOT NULL
+                preview INTEGER NOT NULL,
+                risk INTEGER NOT NULL DEFAULT 0,
+                block_note TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS seen (
+                site TEXT NOT NULL,
+                remote_id TEXT NOT NULL,
+                PRIMARY KEY (site, remote_id)
             );
             """
         with self._lock:
             self.conn.executescript(script)
+            columns = {row[1] for row in self.conn.execute("PRAGMA table_info(site_settings)")}
+            if "risk" not in columns:
+                self.conn.execute("ALTER TABLE site_settings ADD COLUMN risk INTEGER NOT NULL DEFAULT 0")
+            if "block_note" not in columns:
+                self.conn.execute("ALTER TABLE site_settings ADD COLUMN block_note TEXT NOT NULL DEFAULT ''")
+            self.conn.commit()

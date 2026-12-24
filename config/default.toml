@@ -8,6 +8,7 @@ min_interval_seconds = 30
 
 [limits]
 blacklist_stop_remaining = 20
+blacklist_cap = 1000
 
 [store]
 path = "data/comment-filter.db"
