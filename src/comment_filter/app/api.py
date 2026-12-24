@@ -4,6 +4,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from comment_filter.app.desk import Desk, NotLoggedIn
 from comment_filter.app.pages import render_home
 from comment_filter.domain.policy import Policy
+from comment_filter.poll import live_poll
 from comment_filter.sites.browser import PlaywrightOpener, confirm_login
 from comment_filter.sites.login import LoginSettings, load_login_settings
 from comment_filter.store.db import Store, store_path
@@ -13,6 +14,7 @@ def create_app(
     desk: Desk | None = None,
     opener=None,
     settings: LoginSettings | None = None,
+    poller=None,
 ) -> FastAPI:
     app = FastAPI()
     app.state.desk = desk if desk is not None else Desk(store=Store(store_path()))
@@ -21,6 +23,7 @@ def create_app(
         app.state.login_settings.wait_seconds,
         app.state.login_settings.headless,
     )
+    app.state.poller = poller or live_poll
 
     @app.get("/", response_class=HTMLResponse)
     def home():
@@ -41,6 +44,16 @@ def create_app(
             raise HTTPException(status_code=404)
         logged_in, detail = confirm_login(site, app.state.opener, app.state.login_settings)
         desk_state.set_login(site, logged_in, detail)
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/sites/{site}/poll")
+    def poll_site(site: str):
+        desk_state = _desk(app)
+        if site not in desk_state.preview:
+            raise HTTPException(status_code=404)
+        if not desk_state.logged_in[site]:
+            raise HTTPException(status_code=409)
+        app.state.poller(site, desk_state)
         return RedirectResponse("/", status_code=303)
 
     @app.post("/items/{item_id}/dismiss")

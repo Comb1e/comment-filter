@@ -8,5 +8,7 @@
 - `src/comment_filter/sites/login.py`：用创作者中心标记判断是否已登录。登录页上提到功能名仍算未登录。
 - `src/comment_filter/sites/browser.py`：按站点打开持久浏览器目录。只读取页面，不点击删评或拉黑。
 - `src/comment_filter/sites/guard.py`：未登录时不调用删评和拉黑。
+- `src/comment_filter/sites/bilibili.py`：读稿件评论、删评、拉黑。屏蔽词仍是本地删评。没有命中列表。
+- `src/comment_filter/poll.py`：只轮询已登录站点。风控后停止本轮并拉长间隔。
 - `src/comment_filter/store/db.py`：SQLite。保存评论队列、审计、预演开关。词表不进数据库。
 - `src/comment_filter/app/`：本地预演页。警告和待确认都要人点了才进入执行；预演开着时不调用站点动作。

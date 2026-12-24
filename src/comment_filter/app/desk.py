@@ -67,6 +67,8 @@ class Desk:
     actions: list[tuple[str, str, str]] = field(default_factory=list)
     policy: Policy = field(default_factory=Policy)
     logged_in: dict[str, bool] = field(default_factory=lambda: {site: False for site in SITES})
+    risk: dict[str, bool] = field(default_factory=lambda: {site: False for site in SITES})
+    block_note: dict[str, str] = field(default_factory=lambda: {site: "" for site in SITES})
     store: Store | None = None
 
     def __post_init__(self) -> None:
@@ -104,6 +106,59 @@ class Desk:
 
     def sites_for_poll(self) -> tuple[str, ...]:
         return tuple(site for site in SITES if self.logged_in[site])
+
+    def set_site_flag(self, site: str, *, risk: bool | None = None, block_note: str | None = None) -> None:
+        if risk is not None:
+            self.risk[site] = risk
+        if block_note is not None:
+            self.block_note[site] = block_note
+        self._db().save_flags(site, self.risk[site], self.block_note[site])
+
+    def seen(self, site: str, remote_id: str) -> bool:
+        return self._db().has_seen(site, remote_id)
+
+    def mark_seen(self, site: str, remote_id: str) -> None:
+        self._db().mark_seen(site, remote_id)
+
+    def record(
+        self,
+        *,
+        item_id: str,
+        site: str,
+        text: str,
+        stage: Stage,
+        delete: bool,
+        block: bool,
+        reason: str,
+    ) -> ActionLog:
+        entry = ActionLog(
+            item_id=item_id,
+            site=site,
+            text=text,
+            stage=stage,
+            delete=delete,
+            block=block,
+            preview=self.preview[site],
+            reason=reason,
+        )
+        self.logs.append(entry)
+        self._db().save_action(
+            entry.item_id,
+            entry.site,
+            entry.text,
+            entry.stage.value,
+            entry.delete,
+            entry.block,
+            entry.preview,
+            entry.reason,
+        )
+        self.mark_seen(site, item_id)
+        if not entry.preview:
+            if delete:
+                self.actions.append(("delete", site, item_id))
+            if block:
+                self.actions.append(("block", site, item_id))
+        return entry
 
     def dismiss(self, item_id: str) -> ActionLog:
         item = self._waiting(item_id)
@@ -145,6 +200,7 @@ class Desk:
         self.logs.append(entry)
         database = self._db()
         database.remove_comment(item.id)
+        database.mark_seen(item.site, item.id)
         database.save_action(
             entry.item_id,
             entry.site,
@@ -206,6 +262,10 @@ class Desk:
         for site, logged_in in database.load_login().items():
             if site in self.logged_in:
                 self.logged_in[site] = logged_in
+        for site, (risk, note) in database.load_flags().items():
+            if site in self.risk:
+                self.risk[site] = risk
+                self.block_note[site] = note
 
 
 def new_item(**kwargs) -> QueueItem:

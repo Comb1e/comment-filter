@@ -38,6 +38,7 @@ button {{ margin-right: 8px; }}
 button:disabled {{ opacity: 0.4; }}
 .muted {{ color: #6b645c; }}
 .sites .muted {{ color: #c8c0b4; }}
+.risk {{ color: #ffb4a8; }}
 label {{ display: block; margin-top: 12px; }}
 textarea {{ width: 100%; min-height: 72px; }}
 </style>
@@ -73,12 +74,20 @@ def _site_row(desk: Desk, site: str) -> str:
     preview = desk.preview[site]
     checked = "checked" if preview else ""
     status = "已登录" if desk.logged_in[site] else "未登录"
+    login_disabled = "" if desk.logged_in[site] else "disabled"
     bits = "".join(f"<div>{escape(label)}</div>" for label in labels)
+    flags = ""
+    if desk.risk[site]:
+        flags += '<p class="risk">风控</p>'
+    if desk.block_note[site]:
+        flags += f'<p class="risk">{escape(desk.block_note[site])}</p>'
     return f"""<article>
 <h2>{escape(SITE_NAMES[site])}</h2>
 <p>{status}</p>
+{flags}
 {bits}
 <form method="post" action="/sites/{site}/login"><button type="submit">登录</button></form>
+<form method="post" action="/sites/{site}/poll"><button type="submit" {login_disabled}>检查</button></form>
 <form method="post" action="/sites/{site}/preview">
 <label><input type="checkbox" name="preview" value="1" {checked}> 预演</label>
 <button type="submit">更新</button>
