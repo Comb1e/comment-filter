@@ -1,0 +1,10 @@
+[thresholds]
+auto_act = 0.9
+review = 0.6
+
+[poll]
+interval_seconds = 180
+min_interval_seconds = 30
+
+[limits]
+blacklist_stop_remaining = 20
