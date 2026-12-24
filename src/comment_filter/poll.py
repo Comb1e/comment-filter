@@ -5,12 +5,16 @@ import tomllib
 
 from comment_filter.app.desk import Desk, QueueItem
 from comment_filter.domain.capabilities import Capability
+from comment_filter.domain.classified import Classified
 from comment_filter.domain.disposition import ClassifyInput, Stage, decide
 from comment_filter.domain.policy import Category, Policy, Thresholds, keyword_category, load_thresholds
+from comment_filter.domain.rules import load_rules
+from comment_filter.llm.client import load_llm_settings
+from comment_filter.llm.screen import live_classifier
 from comment_filter.sites.bilibili import BilibiliAdapter, RiskControl
 from comment_filter.sites.catalog import BILIBILI_CAPABILITIES
 
-Classify = Callable[[str, Policy], tuple[Category, float, bool]]
+Classify = Callable[[str, str, str, Policy], Classified]
 
 
 def load_runtime(config: Path | None = None) -> tuple[int, int, int, int]:
@@ -30,11 +34,11 @@ def next_interval(current: int, minimum: int, risk: bool) -> int:
     return max(current * 2, minimum)
 
 
-def keyword_classify(text: str, policy: Policy) -> tuple[Category, float, bool]:
+def keyword_classify(text: str, parent_text: str, work_title: str, policy: Policy) -> Classified:
     found = keyword_category(text, policy)
     if found is None:
-        return Category.OTHER, 0.0, False
-    return found, 1.0, True
+        return Classified(Category.OTHER, 0.0, False)
+    return Classified(found, 1.0, True)
 
 
 def moderate_bilibili(
@@ -57,26 +61,27 @@ def moderate_bilibili(
         if comment.author_id == adapter.self_mid or comment.author_id in policy.whitelist_user_ids:
             desk.mark_seen("bilibili", comment.remote_id)
             continue
-        category, confidence, exact = classify(comment.text, policy)
+        screened = classify(comment.text, comment.parent_text, comment.work_title, policy)
         decision = decide(
             ClassifyInput(
-                category=category,
-                confidence=confidence,
-                exact_keyword=exact,
+                category=screened.category,
+                confidence=screened.confidence,
+                exact_keyword=screened.exact_keyword,
                 keyword_support=support,
+                model_unavailable=screened.model_unavailable,
                 preview=desk.preview["bilibili"],
             ),
             thresholds,
         )
-        if decision.stage == Stage.ARGUMENT_WARN:
+        if decision.stage in (Stage.ARGUMENT_WARN, Stage.NEEDS_REVIEW):
             desk.add_item(
                 QueueItem(
                     id=comment.remote_id,
                     site="bilibili",
-                    stage=Stage.ARGUMENT_WARN,
+                    stage=decision.stage,
                     text=comment.text,
-                    category=category,
-                    confidence=confidence,
+                    category=screened.category,
+                    confidence=screened.confidence,
                     reason=decision.reason,
                     work_title=comment.work_title,
                 )
@@ -176,6 +181,7 @@ def live_poll(site: str, desk: Desk) -> None:
                 desk.policy,
                 load_thresholds(Path("config/default.toml")),
                 stop_remaining=stop_remaining,
+                classify=live_classifier(desk.store, load_llm_settings(), load_rules()),
             )
         finally:
             context.close()

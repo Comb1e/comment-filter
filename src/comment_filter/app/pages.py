@@ -49,6 +49,8 @@ textarea {{ width: 100%; min-height: 72px; }}
 <h1>站点</h1>
 {sites}
 <h2>词表</h2>
+<p>模型：{"已配置" if desk.llm_configured else "未配置"}</p>
+{f'<p class="muted">{escape(desk.llm_base_url)}</p>' if desk.llm_base_url else ""}
 <form method="post" action="/policy">
 <label>广告词<textarea name="ads">{ads}</textarea></label>
 <label>不雅词<textarea name="vulgar">{vulgar}</textarea></label>
