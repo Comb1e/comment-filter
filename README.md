@@ -12,6 +12,7 @@
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python -m playwright install chromium
 ```
 
 ## 第一条有用的命令
@@ -27,9 +28,11 @@ py -3.12 -m venv .venv
 
 `pytest` 覆盖能力调度、评论状态机、屏蔽词差量，以及预演页上的放过和执行。
 
-当前还没有登录创作者中心，也还没有真正调用 B站或抖音。阈值在 `config/default.toml`：0.9 自动执行，0.6 起进入待确认。
+阈值在 `config/default.toml`：0.9 自动执行，0.6 起进入待确认。登录等待 `login.wait_seconds` 为 120 秒，浏览器目录是 `profiles/`。
 
-队列、预演开关和审计写在 `data/comment-filter.db`。这个目录不进仓库。重启后，待确认、警告和预演开关还在。词表仍以 `config/policy.toml` 为准。
+页面上每个站点有「登录」。它只打开该站创作者中心并记下是否已登录。未登录时不能删评或拉黑。这一步不拉评论。
+
+队列、预演开关、登录状态和审计写在 `data/comment-filter.db`。`data/` 和 `profiles/` 不进仓库。重启后，待确认、警告、预演开关和登录状态还在。词表仍以 `config/policy.toml` 为准。
 
 ## 代码结构
 

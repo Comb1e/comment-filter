@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
 import threading
@@ -103,6 +104,23 @@ class Store:
             FROM actions ORDER BY id
             """
         )
+
+    def save_login(self, site: str, logged_in: bool, detail: str) -> None:
+        checked_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self._write(
+            """
+            INSERT INTO login_status (site, logged_in, checked_at, detail) VALUES (?, ?, ?, ?)
+            ON CONFLICT(site) DO UPDATE SET
+                logged_in = excluded.logged_in,
+                checked_at = excluded.checked_at,
+                detail = excluded.detail
+            """,
+            (site, int(logged_in), checked_at, detail),
+        )
+
+    def load_login(self) -> dict[str, bool]:
+        rows = self._read("SELECT site, logged_in FROM login_status")
+        return {row["site"]: bool(row["logged_in"]) for row in rows}
 
     def load_sync(self) -> dict[str, dict[str, bool]]:
         found: dict[str, dict[str, bool]] = {}

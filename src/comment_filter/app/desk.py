@@ -52,6 +52,10 @@ class ActionLog:
     reason: str
 
 
+class NotLoggedIn(Exception):
+    pass
+
+
 @dataclass
 class Desk:
     preview: dict[str, bool] = field(default_factory=lambda: {site: True for site in SITES})
@@ -62,6 +66,7 @@ class Desk:
     logs: list[ActionLog] = field(default_factory=list)
     actions: list[tuple[str, str, str]] = field(default_factory=list)
     policy: Policy = field(default_factory=Policy)
+    logged_in: dict[str, bool] = field(default_factory=lambda: {site: False for site in SITES})
     store: Store | None = None
 
     def __post_init__(self) -> None:
@@ -93,6 +98,13 @@ class Desk:
         self.preview[site] = enabled
         self._db().save_preview(site, enabled)
 
+    def set_login(self, site: str, logged_in: bool, detail: str = "") -> None:
+        self.logged_in[site] = logged_in
+        self._db().save_login(site, logged_in, detail)
+
+    def sites_for_poll(self) -> tuple[str, ...]:
+        return tuple(site for site in SITES if self.logged_in[site])
+
     def dismiss(self, item_id: str) -> ActionLog:
         item = self._waiting(item_id)
         decision = resolve_review(item.stage, "dismiss", self.preview[item.site])
@@ -101,6 +113,8 @@ class Desk:
     def act(self, item_id: str) -> ActionLog:
         item = self._waiting(item_id)
         preview = self.preview[item.site]
+        if not preview and not self.logged_in[item.site]:
+            raise NotLoggedIn(item.site)
         decision = resolve_review(item.stage, "act", preview)
         if not preview:
             self.actions.append(("delete", item.site, item.id))
@@ -189,6 +203,9 @@ class Desk:
         for site, caps in database.load_sync().items():
             if site in self.sync_ok:
                 self.sync_ok[site] = {Capability(name): ok for name, ok in caps.items()}
+        for site, logged_in in database.load_login().items():
+            if site in self.logged_in:
+                self.logged_in[site] = logged_in
 
 
 def new_item(**kwargs) -> QueueItem:

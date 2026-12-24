@@ -41,6 +41,7 @@ def test_live_act_audit_survives_with_preview_off(tmp_path):
     path = tmp_path / "comment-filter.db"
     desk = Desk(store=Store(path))
     desk.add_item(_item("maybe", Stage.NEEDS_REVIEW, "看主页有惊喜"))
+    desk.set_login("douyin", True, "已登录")
     desk.set_preview("douyin", False)
     desk.act("maybe")
     desk.close()

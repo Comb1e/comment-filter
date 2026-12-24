@@ -35,6 +35,7 @@ h1 {{ font-size: 18px; margin: 0 0 16px; }}
 h2 {{ font-size: 15px; margin: 0 0 8px; }}
 form {{ margin: 8px 0 0; }}
 button {{ margin-right: 8px; }}
+button:disabled {{ opacity: 0.4; }}
 .muted {{ color: #6b645c; }}
 .sites .muted {{ color: #c8c0b4; }}
 label {{ display: block; margin-top: 12px; }}
@@ -71,10 +72,13 @@ def _site_row(desk: Desk, site: str) -> str:
     labels = [label for binding in desk.bindings(site) if (label := binding_label(binding))]
     preview = desk.preview[site]
     checked = "checked" if preview else ""
+    status = "已登录" if desk.logged_in[site] else "未登录"
     bits = "".join(f"<div>{escape(label)}</div>" for label in labels)
     return f"""<article>
 <h2>{escape(SITE_NAMES[site])}</h2>
+<p>{status}</p>
 {bits}
+<form method="post" action="/sites/{site}/login"><button type="submit">登录</button></form>
 <form method="post" action="/sites/{site}/preview">
 <label><input type="checkbox" name="preview" value="1" {checked}> 预演</label>
 <button type="submit">更新</button>
@@ -83,18 +87,19 @@ def _site_row(desk: Desk, site: str) -> str:
 
 
 def _queue(desk: Desk, stage: Stage, title: str, hint: str) -> str:
-    rows = "\n".join(_card(item) for item in desk.open_items(stage))
+    rows = "\n".join(_card(desk, item) for item in desk.open_items(stage))
     if not rows:
         rows = "<p class=\"muted\">空</p>"
     return f"<section><h1>{title}</h1><p class=\"muted\">{escape(hint)}</p>{rows}</section>"
 
 
-def _card(item) -> str:
+def _card(desk: Desk, item) -> str:
+    disabled = "" if desk.logged_in[item.site] else "disabled"
     return f"""<article>
 <p>{escape(item.text)}</p>
 <p class="muted">{escape(SITE_NAMES[item.site])} · {escape(item.work_title)} · {_CATEGORY[item.category]} · {item.confidence:.2f} · {escape(item.reason)}</p>
 <form method="post" action="/items/{item.id}/dismiss"><button type="submit">放过</button></form>
-<form method="post" action="/items/{item.id}/act"><button type="submit">删评并拉黑</button></form>
+<form method="post" action="/items/{item.id}/act"><button type="submit" {disabled}>删评并拉黑</button></form>
 </article>"""
 
 
